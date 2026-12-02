@@ -20,12 +20,21 @@ metadata = pd.read_csv("train_metadata.csv", index_col=0)  # training metadata
 hallmarks = pd.read_csv("hallmark_genes_core.csv") # one column per hallmark
 
 #%%  2. Filter genes based on hallmark and samples based on metadata
-HALLMARK = "Resisting Cell Death"           # column name(s) in hallmark_genes_core.csv
+HALLMARK = "Evading Immune Destruction"           # column name(s) in hallmark_genes_core.csv
 genes = hallmarks[HALLMARK].dropna()        # drop the NA values in hallmark column
 X = expression[genes]                       # expression data for selected hallmark
 metadata = metadata.loc[X.index]               # match metadata rows to expression rows using the sample ID
 
 print(f"{X.shape[1]} genes, {X.shape[0]} samples") # print the number of genes and samples
+
+#Filter for GBM:
+metadata = metadata[metadata["cancer_type"] =="GBM"]
+X = X.loc[metadata.index]
+
+print("Number of hallmarks: 1")
+print("Number of genes:", X.shape[1])
+print("Number of cancer types:", metadata["cancer_type"].nunique())
+print(metadata["cancer_type"].value_counts())
 
 #%% 3. Plot the top 10 most highly expressed genes across samples
 top10 = X.mean().nlargest(10).index 
@@ -52,7 +61,16 @@ plt.tight_layout()
 plt.show()
 
 #%% 5. Make scatterplot of PCA results, colored by metadata category
-metadata_label = "cancer_type" # label by cancer_type
+metadata["One_year_survival"] = "Unknown" #default if last follow-up is less than one year post-diagnosis and patient is seen alive
+
+metadata.loc[metadata["OS.time"] >= 365, #if patient is reported as alive over 1 year post-diagnosis
+             "One_year_survival"] = "Survived"
+
+metadata.loc[(metadata["OS.time"] < 365) & #if patient is reported as dead less than 1 year post-diagnosis
+             (metadata["OS"] == 1),
+             "One_year_survival"] = "Did not survive"
+
+metadata_label = "One_year_survival" # label by cancer_type
 plt.figure(figsize=(8, 6))
 sns.scatterplot(x=PCs["PC1"], y=PCs["PC2"], hue=metadata[metadata_label], s=12, palette="husl") # plotting PC1 vs. PC2
 plt.xlabel(f"PC1 ({variance_explained[0]:.1f}%)")
