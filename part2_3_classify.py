@@ -18,14 +18,28 @@ from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay, PrecisionRe
 #%% 1. Load data
 expression = pd.read_csv("train_expression_log2TPM.csv", index_col=0)  # rows = samples, columns = genes
 metadata = pd.read_csv("train_metadata.csv", index_col=0)              # rows = samples
+
+metadata["One_year_survival"] = "Unknown"
+
+metadata.loc[
+    metadata["OS.time"] >= 365,
+    "One_year_survival"
+] = "Survived"
+
+metadata.loc[
+    (metadata["OS.time"] < 365) &
+    (metadata["OS"] == 1),
+    "One_year_survival"
+] = "Did not survive"
+
 hallmarks = pd.read_csv("hallmark_genes_core.csv")                     # one column per hallmark
 
 #%% 2. Your settings
-HALLMARK = "Resisting Cell Death"   # column name in hallmark_genes_core.csv
-CANCERS = ["LUAD", "LUSC"]          # cancer types to keep (None keeps all cancers)
-TARGET = "cancer_type"              # metadata column you want to predict
-POSITIVE = "LUSC"                   # value of TARGET treated as the positive class (1)
-NEGATIVE = "LUAD" # other/negative class (LUAD) is 0
+HALLMARK = "Evading Immune Destruction"   # column name in hallmark_genes_core.csv
+CANCERS = ["GBM"]          # cancer types to keep 
+TARGET = "One_year_survival"              # metadata column you want to predict
+POSITIVE = "Survived"                   # value of TARGET treated as the positive class (1)
+NEGATIVE = "Did not survive" # other/negative class is 0
 
 #%% 3. Filter genes and samples, then define the outcome (y)
 genes = hallmarks[HALLMARK].dropna()        # drop the NA values in hallmark column
@@ -33,10 +47,13 @@ X = expression[genes]                       # expression data for selected hallm
 if CANCERS is not None:
     X = X[metadata.loc[X.index, "cancer_type"].isin(CANCERS)] # filter samples to only the selected cancer types
 
-labels = metadata.loc[X.index, TARGET]      # match metadata to expression using the sample ID
-valid = labels.notna() & ~labels.astype(str).str.startswith("[")   # drop blank and [Not Available]-type values
+labels = metadata.loc[X.index, TARGET]
+
+valid = labels.isin([POSITIVE, NEGATIVE])
+
 X, labels = X[valid], labels[valid]
-y = (labels == POSITIVE).astype(int)        # 1 = positive class, 0 = everything else
+
+y = (labels == POSITIVE).astype(int)
 
 print(f"{X.shape[1]} genes, {X.shape[0]} samples")
 print(f"1 = {POSITIVE}, 0 = {NEGATIVE}")
@@ -119,7 +136,7 @@ plt.tight_layout()
 plt.show()
 
 #%% 6. Optional: compare models 
-comparison = pd.DataFrame({"Logistic regression": scores_lr, "Decision tree": scores_tree, "Random forest": scores_rf})
+comparison = pd.DataFrame({"Logistic regression": scores_lr, "Random forest": scores_rf})
 print(comparison.round(2).to_string())
 
 #%% 7. Improve your model
